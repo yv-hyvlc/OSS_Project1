@@ -4,6 +4,10 @@ import sys
 import pygame
 MAX_COMBO_MULTIPLIER = 5
 
+
+STAGE_SPAWN_STEP_MS = 250
+
+
 from settings import ( 
     WIDTH, HEIGHT, FPS, TITLE, HIGHSCORE_FILE,
     ENEMY_SPAWN_MS, START_LIVES, SCORE_PER_ENEMY,
@@ -12,6 +16,9 @@ from settings import (
 from entities import Background, Player, Enemy
 
 SPAWN_ENEMY = pygame.USEREVENT + 1  # "적을 하나 만들 때가 됐다"는 타이머 이벤트
+STAGE_INTERVAL_MS = 15000  
+STAGE_BANNER_MS = 2000     
+MIN_SPAWN_MS = 250         
 COMBO_RESET_MS = 3000  # 3초 동안 득점이 없으면 콤보 초기화
 
 
@@ -63,6 +70,11 @@ class Game:
         self.score = 0
         self.lives = START_LIVES
         self.game_over = False
+        self.stage = 1
+        self.start_time = pygame.time.get_ticks()
+        self.stage_banner_until = 0
+        pygame.time.set_timer(SPAWN_ENEMY, ENEMY_SPAWN_MS)
+
         self.combo = 0
         self.last_hit_time = 0
 
@@ -75,6 +87,8 @@ class Game:
                 self.handle_title_event(event)  # 시작 화면 입력은 여기서만 처리
             elif event.type == SPAWN_ENEMY and not self.game_over:
                 enemy = Enemy()
+                if hasattr(enemy, "speed"):
+                    enemy.speed += (self.stage - 1) * 1.0  # 단계마다 속도 +1씩 증가
                 self.enemies.add(enemy)
                 self.all_sprites.add(enemy)
             elif event.type == pygame.KEYDOWN:
@@ -108,6 +122,14 @@ class Game:
         self.background.update()
         if self.on_title:
             return  # 시작 화면에서는 배경만 흐름.
+        now = pygame.time.get_ticks()
+        elapsed_ms = now - self.start_time
+        new_stage = elapsed_ms // STAGE_INTERVAL_MS + 1
+        if new_stage > self.stage:
+            self.stage = new_stage
+            self.stage_banner_until = now + STAGE_BANNER_MS
+            new_spawn_ms = max(MIN_SPAWN_MS, ENEMY_SPAWN_MS - (self.stage - 1) * STAGE_SPAWN_STEP_MS)
+            pygame.time.set_timer(SPAWN_ENEMY, new_spawn_ms)
 
         self.player.update(pygame.key.get_pressed())
         self.bullets.update()
@@ -181,12 +203,26 @@ class Game:
             WHITE,
             topleft=(10, 10)
         )
+
+        self.draw_text(
+            f"STAGE: {self.stage}",
+            self.font,
+            YELLOW,
+            midtop=(WIDTH // 2, 10)
+        )
+        if not self.game_over and pygame.time.get_ticks() < self.stage_banner_until:
+            self.draw_text(
+                f"STAGE {self.stage}",
+                self.big_font,
+                YELLOW,
+                center=(WIDTH // 2, HEIGHT // 2 - 40)
+            )
         if self.combo >= 2:
             self.draw_text(
-                f"COMBO x{min(self.combo, MAX_COMBO_MULTIPLIER)} ({self.combo})",
+                f"COMBO x{min(self.combo, 5)} ({self.combo})",
                 self.font,
                 YELLOW,
-                midtop=(WIDTH // 2, 10)
+                midtop=(WIDTH // 2, 48)
             )
         if self.game_over:
             self.draw_game_over()
